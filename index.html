@@ -168,6 +168,7 @@ let pending=[];try{pending=JSON.parse(localStorage.getItem('crawl-pending')||'[]
 const savePending=()=>{try{localStorage.setItem('crawl-pending',JSON.stringify(pending))}catch(e){}};
 try{if(!localStorage.getItem('crawl-seeded')){for(const k in S.got)pending.push(['got',k,1]);for(const k in S.pk)pending.push(['pk',k,S.pk[k]]);for(const k in S.pins)pending.push(['pin',k,S.pins[k]]);savePending();localStorage.setItem('crawl-seeded','1')}}catch(e){}
 function applyOp(st,[t,k,v]){const m=st[t==='pin'?'pins':t];if(v===null||v===undefined)delete m[k];else m[k]=v}
+let tokDraft='';
 let syncState=tok?'idle':'off',lastSync=null,syncTimer=null,syncing=false;
 function change(t,k,v){applyOp(S,[t,k,v]);pending.push([t,k,v]);save();savePending();schedule()}
 function schedule(){clearTimeout(syncTimer);if(tok){syncState='pending';syncTimer=setTimeout(push,2500)}setStatus()}
@@ -202,6 +203,8 @@ async function push(){
   syncing=false;setStatus();if(syncState==='offline')syncTimer=setTimeout(push,30000);
 }
 const SYNC_TXT={off:'Sync',idle:'Sync',ok:'Saved',pending:'Waiting',saving:'Saving',offline:'Offline',auth:'Key?'};
+function useKey(v){v=v.replace(/\s+/g,'');if(!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)){toast('That doesn’t look like a GitHub key (it should start with github_pat_).',4500);return}
+  tok=v;tokDraft='';try{localStorage.setItem('crawl-gh-token',v)}catch(e){}syncState='saving';setStatus();toast('Key saved. Syncing…');push()}
 function setStatus(){const b=document.getElementById('syncBtn');if(!b)return;b.className='fab sync '+syncState;b.querySelector('span').textContent=SYNC_TXT[syncState]||'Sync';if(view&&view.type==='sync'&&typeof renderPanel==='function')renderPanel()}
 function buildStops(){
   STOPS=BOOTHS.map(b=>({id:b.id,name:b.name,loc:b.loc,ll:b.ll,rows:b.items.filter(i=>pickers(i.id).length).map(i=>({id:i.id,t:i.t,nm:i.nm,ds:i.ds,who:pickers(i.id)}))})).filter(x=>x.rows.length);
@@ -269,6 +272,7 @@ function pushView(v){const had=!!view;view=v;if(!had)history.pushState({crawl:1}
 window.addEventListener('popstate',()=>{if(view)closePanel(true)});
 function renderPanel(){
   if(!view)return;
+  const ae=document.activeElement;if(ae&&ae.tagName==='INPUT'&&ae.closest('#panel'))return;
   if(view.type==='list'){
     $('ph').innerHTML=`<h2>All stops<small>In walking order from Mexico</small></h2><button class="close" data-close>✕ Close</button>`;
     $('pf').innerHTML=`<button class="close" data-close>✕ Close</button>`;
@@ -280,7 +284,7 @@ function renderPanel(){
     $('ph').innerHTML=`<h2>Sync<small>Share picks and checkmarks through your GitHub repo</small></h2><button class="close" data-close>✕ Close</button>`;
     $('pf').innerHTML=`<button class="close" data-close>✕ Close</button>`;
     $('pb').innerHTML=`<div class="sbox"><div class="sstat">${esc(ST[syncState]||'')}</div><div class="note" style="margin:0">Every phone with this page open gets new picks and checkmarks within a minute. Phones with a key also save their own changes.</div>${tok?`<div class="row" style="margin-top:10px"><button class="btn pri" data-syncnow>Sync now</button><button class="btn" data-syncdel>Remove key from this phone</button></div>`:''}</div>`
-      +(tok&&syncState!=='auth'?'':`<div class="sbox"><h3>Add a GitHub key (one time)</h3><ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com › New fine-grained token</a>.</li><li>Name it <b>Holiday crawl</b>. Set an expiration, like 30 days.</li><li>Repository access: <b>Only select repositories</b> › <b>mattnaples/Epcot</b>.</li><li>Permissions › Repository › <b>Contents</b>: <b>Read and write</b>.</li><li>Tap <b>Generate token</b>, copy it, and paste it here.</li></ol><input class="tokin" id="tokIn" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key"><button class="btn pri" data-synctok style="width:100%">Save key and sync</button><p class="note">The key is kept only on this phone. It can change this one repo and nothing else.</p></div>`);
+      +(tok&&syncState!=='auth'?'':`<div class="sbox"><h3>Add a GitHub key (one time)</h3><ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com › New fine-grained token</a>.</li><li>Name it <b>Holiday crawl</b>. Set an expiration, like 30 days.</li><li>Repository access: <b>Only select repositories</b> › <b>mattnaples/Epcot</b>.</li><li>Permissions › Repository › <b>Contents</b>: <b>Read and write</b>.</li><li>Tap <b>Generate token</b>, copy it, and paste it here.</li></ol><button class="btn pri" data-tokpaste style="width:100%;margin-top:10px">Paste key from clipboard</button><p class="note" style="text-align:center;margin:8px 0 0">or type/paste it here:</p><input class="tokin" id="tokIn" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub key" value="${esc(tokDraft)}"><button class="btn" data-synctok style="width:100%">Save key and sync</button><p class="note">The key is kept only on this phone. It can change this one repo and nothing else.</p></div>`);
   }else if(view.type==='area'){
     const A=areaById[view.id],BB=A.booths.map(id=>boothById[id]),cnt=BB.reduce((n,b)=>n+b.items.length,0);
     $('ph').innerHTML=`<h2>${esc(A.name)}<small>Everything sold here · ${A.booths.length} booth${A.booths.length>1?'s':''} · ${cnt} items</small></h2><button class="close" data-close>✕ Close</button>`;
@@ -326,7 +330,8 @@ $('panel').addEventListener('click',e=>{
   if(t.dataset.area){view={type:'area',id:t.dataset.area};renderPanel();$('pb').scrollTop=0;return}
   if(t.dataset.go){view={type:'stop',id:t.dataset.go,from:view.from,area:view.area};renderPanel();$('pb').scrollTop=0;const g=byId[t.dataset.go];map.panTo(ll(g));return}
   if(t.dataset.open){view=t.dataset.from==='area'?{type:'stop',id:t.dataset.open,from:'area',area:view.id}:{type:'stop',id:t.dataset.open,from:'list'};renderPanel();$('pb').scrollTop=0;return}
-  if(t.hasAttribute('data-synctok')){const v=($('tokIn').value||'').trim();if(!v){toast('Paste the key first.');return}tok=v;try{localStorage.setItem('crawl-gh-token',v)}catch(e){}syncState='saving';setStatus();push();return}
+  if(t.hasAttribute('data-tokpaste')){(navigator.clipboard&&navigator.clipboard.readText?navigator.clipboard.readText():Promise.reject()).then(v=>{v=(v||'').trim();if(!v){toast('The clipboard is empty. Copy the key on GitHub first.');return}useKey(v)}).catch(()=>toast('Couldn’t read the clipboard. Long-press the box below and choose Paste.',4500));return}
+  if(t.hasAttribute('data-synctok')){const v=(($('tokIn')||{}).value||tokDraft||'').trim();if(!v){toast('Paste the key first.');return}document.activeElement&&document.activeElement.blur();useKey(v);return}
   if(t.hasAttribute('data-syncnow')){push();return}
   if(t.hasAttribute('data-syncdel')){tok='';try{localStorage.removeItem('crawl-gh-token')}catch(e){}syncState='off';setStatus();return}
   if(t.dataset.add){openAsk(t.dataset.add);return}
@@ -339,6 +344,8 @@ $('panel').addEventListener('click',e=>{
   if(t.dataset.reset){change('pin',t.dataset.reset,null);refresh();return}
 });
 $('dim').addEventListener('click',()=>closePanel());
+$('panel').addEventListener('input',e=>{if(e.target.id==='tokIn')tokDraft=e.target.value});
+$('panel').addEventListener('focusout',e=>{if(e.target.id==='tokIn')setTimeout(()=>{const ae=document.activeElement;if(!(ae&&ae.id==='tokIn'))renderPanel()},300)});
 $('nextBtn').addEventListener('click',()=>{const nx=nextStop();if(nx)openStop(nx.id,'bar')});
 $('listBtn').addEventListener('click',()=>pushView({type:'list'}));
 
