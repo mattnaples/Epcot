@@ -112,6 +112,16 @@ details.more summary{min-height:44px;display:flex;align-items:center;font-weight
 .askrow{display:flex;gap:10px;margin-bottom:12px}
 .askp{flex:1;min-height:58px;border-radius:16px;border:3px solid var(--pc);background:#fff;color:var(--pc);font-weight:700;font-size:18px}
 .askp.on{background:var(--pc);color:#fff}
+.fab.sync.ok{color:#11603d}.fab.sync.ok svg{stroke:#2e9e5e}
+.fab.sync.pending,.fab.sync.saving{color:#8a5f00}.fab.sync.pending svg,.fab.sync.saving svg{stroke:#c98a00}
+.fab.sync.offline,.fab.sync.auth{color:#b5121b}.fab.sync.offline svg,.fab.sync.auth svg{stroke:#b5121b}
+.fab.sync.off{color:#6b7280}
+.sbox{border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.sbox h3{margin:0 0 6px;font-size:17px}
+.sbox ol{margin:6px 0 0;padding-left:20px;font:14px/1.5 Inter,sans-serif}
+.sbox a{color:#1f63b0;font-weight:600}
+.tokin{width:100%;font-size:16px;min-height:48px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);margin:10px 0}
+.sstat{font-weight:700;font-size:17px;margin-bottom:4px}
 .areabtn{background:#6b7280!important;border-color:#6b7280!important;color:#fff!important}
 .pin.moved{border-color:#9ff0c4}
 .editing .pin{outline:3px dashed var(--blue);outline-offset:2px}
@@ -126,6 +136,7 @@ details.more summary{min-height:44px;display:flex;align-items:center;font-weight
 <div class="tools">
   <button class="fab" id="viewBtn" aria-label="Zoom to me"></button>
   <button class="fab" id="layer" aria-label="Switch map and satellite"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1215" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span id="layerTxt">Photo</span></button>
+  <button class="fab sync" id="syncBtn" aria-label="Sync picks and checkmarks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"/><path d="M12 15V9m-3 3 3-3 3 3"/></svg><span>Sync</span></button>
   <button class="fab" id="editBtn" aria-label="Edit pin positions"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1215" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>Pins</button>
 </div>
 <div class="edit" id="edit"><p>Drag any pin to where the booth really is. Zoom in and use Photo view to see the walkways.</p><div class="row"><button class="btn done" id="editDone">Done</button><button class="btn ghost" id="copyPins">Copy pin fixes</button><button class="btn ghost" id="pastePins">Paste fixes</button><button class="btn ghost" id="resetPins">Reset all pins</button></div></div>
@@ -150,6 +161,48 @@ const BOOTHS=DATA.booths, boothById=Object.fromEntries(BOOTHS.map(b=>[b.id,b]));
 const ITEMS={};BOOTHS.forEach(b=>b.items.forEach(i=>{ITEMS[i.id]={...i,booth:b.id}}));
 const pickers=id=>(S.pk[id]||ITEMS[id].base);
 let STOPS=[],byId={};
+// ---------- shared sync (GitHub, state branch) ----------
+const GH={api:'https://api.github.com/repos/mattnaples/Epcot/contents/state.json',branch:'state'};
+let tok='';try{tok=localStorage.getItem('crawl-gh-token')||''}catch(e){}
+let pending=[];try{pending=JSON.parse(localStorage.getItem('crawl-pending')||'[]')}catch(e){}
+const savePending=()=>{try{localStorage.setItem('crawl-pending',JSON.stringify(pending))}catch(e){}};
+try{if(!localStorage.getItem('crawl-seeded')){for(const k in S.got)pending.push(['got',k,1]);for(const k in S.pk)pending.push(['pk',k,S.pk[k]]);for(const k in S.pins)pending.push(['pin',k,S.pins[k]]);savePending();localStorage.setItem('crawl-seeded','1')}}catch(e){}
+function applyOp(st,[t,k,v]){const m=st[t==='pin'?'pins':t];if(v===null||v===undefined)delete m[k];else m[k]=v}
+let syncState=tok?'idle':'off',lastSync=null,syncTimer=null,syncing=false;
+function change(t,k,v){applyOp(S,[t,k,v]);pending.push([t,k,v]);save();savePending();schedule()}
+function schedule(){clearTimeout(syncTimer);if(tok){syncState='pending';syncTimer=setTimeout(push,2500)}setStatus()}
+const b64e=x=>btoa(unescape(encodeURIComponent(x))),b64d=x=>decodeURIComponent(escape(atob(x.replace(/\s/g,''))));
+async function getRemote(){
+  const r=await fetch(GH.api+'?ref='+GH.branch+'&t='+Date.now(),{cache:'no-store',headers:{Accept:'application/vnd.github+json',...(tok?{Authorization:'Bearer '+tok}:{})}});
+  if(r.status===404)return{sha:null,state:{got:{},pk:{},pins:{}}};
+  if(r.status===401){const e=new Error('auth');e.auth=1;throw e}
+  if(!r.ok)throw new Error('get '+r.status);
+  const j=await r.json(),st=JSON.parse(b64d(j.content));return{sha:j.sha,state:{got:st.got||{},pk:st.pk||{},pins:st.pins||{}}};
+}
+function adopt(remote){
+  const st=JSON.parse(JSON.stringify(remote));pending.forEach(o=>applyOp(st,o));
+  S.got=st.got;S.pk=st.pk;S.pins=st.pins;save();buildStops();
+  if(view&&view.type==='stop'&&!byId[view.id])view=areaOfStop[view.id]?{type:'area',id:areaOfStop[view.id]}:{type:'list'};
+  if(typeof drawPins==='function')refresh();
+}
+async function pull(){if(syncing)return;try{const{state}=await getRemote();if(syncing)return;adopt(state);lastSync=new Date();syncState=!tok?'off':pending.length?'pending':'ok'}catch(e){syncState=e.auth?'auth':'offline'}setStatus()}
+async function push(){
+  if(!tok||syncing)return;if(!pending.length)return pull();
+  syncing=true;syncState='saving';setStatus();
+  try{
+    for(let n=0;n<4;n++){
+      const{sha,state}=await getRemote(),sent=pending.slice();sent.forEach(o=>applyOp(state,o));
+      const body={message:`Crawl update: ${sent.length} change${sent.length>1?'s':''}`,content:b64e(JSON.stringify({v:1,...state,updated:new Date().toISOString()})),branch:GH.branch};if(sha)body.sha=sha;
+      const r=await fetch(GH.api,{method:'PUT',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(r.ok){pending=pending.slice(sent.length);savePending();syncing=false;adopt(state);lastSync=new Date();syncState=pending.length?'pending':'ok';setStatus();if(pending.length)schedule();return}
+      if(r.status===401||r.status===403||r.status===404){syncState='auth';break}
+      if(r.status!==409&&r.status!==422){syncState='offline';break}
+    }
+  }catch(e){syncState=e.auth?'auth':'offline'}
+  syncing=false;setStatus();if(syncState==='offline')syncTimer=setTimeout(push,30000);
+}
+const SYNC_TXT={off:'Sync',idle:'Sync',ok:'Saved',pending:'Waiting',saving:'Saving',offline:'Offline',auth:'Key?'};
+function setStatus(){const b=document.getElementById('syncBtn');if(!b)return;b.className='fab sync '+syncState;b.querySelector('span').textContent=SYNC_TXT[syncState]||'Sync';if(view&&view.type==='sync'&&typeof renderPanel==='function')renderPanel()}
 function buildStops(){
   STOPS=BOOTHS.map(b=>({id:b.id,name:b.name,loc:b.loc,ll:b.ll,rows:b.items.filter(i=>pickers(i.id).length).map(i=>({id:i.id,t:i.t,nm:i.nm,ds:i.ds,who:pickers(i.id)}))})).filter(x=>x.rows.length);
   STOPS.forEach((x,i)=>x.n=i+1);byId=Object.fromEntries(STOPS.map(x=>[x.id,x]));
@@ -179,7 +232,7 @@ function drawPins(){
     if(!m){m=markers[id]=L.marker(ll(s),{icon:icon(s),draggable:true,autoPan:true,zIndexOffset:s.n}).addTo(map);
       if(!editing)m.dragging.disable();
       m.on('click',()=>{if(!editing&&byId[id])openStop(id,'map')});
-      m.on('dragend',()=>{const p=m.getLatLng();S.pins[id]=[+p.lat.toFixed(6),+p.lng.toFixed(6)];save();refresh();const x=byId[id];if(x)toast(`Pin ${x.n} moved: ${x.name}`)});
+      m.on('dragend',()=>{const p=m.getLatLng();change('pin',id,[+p.lat.toFixed(6),+p.lng.toFixed(6)]);refresh();const x=byId[id];if(x)toast(`Pin ${x.n} moved: ${x.name}`)});
     }else{m.setLatLng(ll(s));m.setIcon(icon(s));m.setZIndexOffset(s.n)}
   }
 }
@@ -222,6 +275,12 @@ function renderPanel(){
     const nx=nextStop();
     $('pb').innerHTML=STOPS.map(s=>{const a=away(s),w=ppl(s);return `<button class="st${stopDone(s)?' done':''}${nx&&nx.id===s.id?' nx':''}" data-open="${s.id}"><span class="n">${s.n}</span><span style="flex:1;min-width:0"><b>${esc(s.name)}</b><small>${esc(s.loc)}</small>${w.length?chips(w):''}</span><span class="d">${a?esc(a.a):''}${a&&a.b?`<small>${esc(a.b)}</small>`:''}</span></button>`}).join('')
       +`<p class="note">Pins are approximate. Tap <b>Pins</b> on the map to drag any pin to the right spot.</p>`;
+  }else if(view.type==='sync'){
+    const ST={off:'Not set up: picks and checkmarks are only on this phone.',idle:'Connecting…',ok:`Saved to GitHub${lastSync?' at '+lastSync.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):''}.`,pending:`${pending.length} change${pending.length===1?'':'s'} waiting to save…`,saving:'Saving…',offline:`Can’t reach GitHub right now. ${pending.length} change${pending.length===1?'':'s'} will save when you’re back online.`,auth:'GitHub didn’t accept the key. Check it, or paste a new one.'};
+    $('ph').innerHTML=`<h2>Sync<small>Share picks and checkmarks through your GitHub repo</small></h2><button class="close" data-close>✕ Close</button>`;
+    $('pf').innerHTML=`<button class="close" data-close>✕ Close</button>`;
+    $('pb').innerHTML=`<div class="sbox"><div class="sstat">${esc(ST[syncState]||'')}</div><div class="note" style="margin:0">Every phone with this page open gets new picks and checkmarks within a minute. Phones with a key also save their own changes.</div>${tok?`<div class="row" style="margin-top:10px"><button class="btn pri" data-syncnow>Sync now</button><button class="btn" data-syncdel>Remove key from this phone</button></div>`:''}</div>`
+      +(tok&&syncState!=='auth'?'':`<div class="sbox"><h3>Add a GitHub key (one time)</h3><ol><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com › New fine-grained token</a>.</li><li>Name it <b>Holiday crawl</b>. Set an expiration, like 30 days.</li><li>Repository access: <b>Only select repositories</b> › <b>mattnaples/Epcot</b>.</li><li>Permissions › Repository › <b>Contents</b>: <b>Read and write</b>.</li><li>Tap <b>Generate token</b>, copy it, and paste it here.</li></ol><input class="tokin" id="tokIn" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub key"><button class="btn pri" data-synctok style="width:100%">Save key and sync</button><p class="note">The key is kept only on this phone. It can change this one repo and nothing else.</p></div>`);
   }else if(view.type==='area'){
     const A=areaById[view.id],BB=A.booths.map(id=>boothById[id]),cnt=BB.reduce((n,b)=>n+b.items.length,0);
     $('ph').innerHTML=`<h2>${esc(A.name)}<small>Everything sold here · ${A.booths.length} booth${A.booths.length>1?'s':''} · ${cnt} items</small></h2><button class="close" data-close>✕ Close</button>`;
@@ -252,8 +311,7 @@ function closeAsk(){askId=null;$('ask').hidden=true;$('askdim').hidden=true}
 function drawAsk(){const i=ITEMS[askId],b=boothById[i.booth];
   $('ask').innerHTML=`<div class="askh">Who wants this?</div><div class="askn">${esc(i.nm)}<small>${esc(b.name)}</small></div><div class="askrow">${DATA.people.map((p,k)=>`<button class="askp${askSel.has(k)?' on':''}" style="--pc:${COLORS[k]}" data-askp="${k}" aria-pressed="${askSel.has(k)}">${askSel.has(k)?'✓ ':''}${esc(p)}</button>`).join('')}</div><div class="askrow"><button class="btn" data-askcancel>Cancel</button><button class="btn pri" data-asksave style="flex:1">Save</button></div>`}
 function saveAsk(){const id=askId,i=ITEMS[id],sel=[...askSel].sort(),base=[...i.base].sort();
-  if(sel.join()===base.join())delete S.pk[id];else S.pk[id]=sel;
-  save();closeAsk();buildStops();
+  change('pk',id,sel.join()===base.join()?null:sel);closeAsk();buildStops();
   if(view&&view.type==='stop'&&!byId[view.id])view={type:'area',id:areaOfStop[view.id]};
   refresh();const st=byId[i.booth];
   toast(sel.length?`${i.nm}: ${sel.map(k=>DATA.people[k]).join(' & ')}${st?` · stop ${st.n}`:''}`:`${i.nm} removed from picks`);
@@ -268,14 +326,17 @@ $('panel').addEventListener('click',e=>{
   if(t.dataset.area){view={type:'area',id:t.dataset.area};renderPanel();$('pb').scrollTop=0;return}
   if(t.dataset.go){view={type:'stop',id:t.dataset.go,from:view.from,area:view.area};renderPanel();$('pb').scrollTop=0;const g=byId[t.dataset.go];map.panTo(ll(g));return}
   if(t.dataset.open){view=t.dataset.from==='area'?{type:'stop',id:t.dataset.open,from:'area',area:view.id}:{type:'stop',id:t.dataset.open,from:'list'};renderPanel();$('pb').scrollTop=0;return}
+  if(t.hasAttribute('data-synctok')){const v=($('tokIn').value||'').trim();if(!v){toast('Paste the key first.');return}tok=v;try{localStorage.setItem('crawl-gh-token',v)}catch(e){}syncState='saving';setStatus();push();return}
+  if(t.hasAttribute('data-syncnow')){push();return}
+  if(t.hasAttribute('data-syncdel')){tok='';try{localStorage.removeItem('crawl-gh-token')}catch(e){}syncState='off';setStatus();return}
   if(t.dataset.add){openAsk(t.dataset.add);return}
   if(t.dataset.askp!==undefined){const p=+t.dataset.askp;askSel.has(p)?askSel.delete(p):askSel.add(p);drawAsk();return}
   if(t.hasAttribute('data-askcancel')){closeAsk();return}
   if(t.hasAttribute('data-asksave')){saveAsk();return}
-  if(t.dataset.got){const[i,p]=t.dataset.got.split('|'),k=gk(i,+p);if(S.got[k])delete S.got[k];else S.got[k]=1;save();refresh();return}
+  if(t.dataset.got){const[i,p]=t.dataset.got.split('|'),k=gk(i,+p);change('got',k,S.got[k]?null:1);refresh();return}
   if(t.dataset.zoom){const s=byId[t.dataset.zoom];closePanel();setFollow(false);map.setView(ll(s),19);return}
-  if(t.dataset.here){if(!me){toast('Tap GPS first, then try again.');return}S.pins[t.dataset.here]=[me[0],me[1]];save();refresh();toast('Pin moved to where you are.');return}
-  if(t.dataset.reset){delete S.pins[t.dataset.reset];save();refresh();return}
+  if(t.dataset.here){if(!me){toast('Tap GPS first, then try again.');return}change('pin',t.dataset.here,[+me[0].toFixed(6),+me[1].toFixed(6)]);refresh();toast('Pin moved to where you are.');return}
+  if(t.dataset.reset){change('pin',t.dataset.reset,null);refresh();return}
 });
 $('dim').addEventListener('click',()=>closePanel());
 $('nextBtn').addEventListener('click',()=>{const nx=nextStop();if(nx)openStop(nx.id,'bar')});
@@ -290,8 +351,8 @@ function setEdit(on){editing=on;$('edit').classList.toggle('on',on);$('editBtn')
 $('editBtn').addEventListener('click',()=>setEdit(!editing));
 $('editDone').addEventListener('click',()=>setEdit(false));
 $('copyPins').addEventListener('click',async()=>{const t=JSON.stringify(S.pins);try{await navigator.clipboard.writeText(t);toast(`Copied ${Object.keys(S.pins).length} pin fixes. Paste them on another phone, or send them to Claude to build in.`,4500)}catch(e){toast('Copy failed. Long-press to copy: '+t,8000)}});
-$('resetPins').addEventListener('click',()=>{if(!Object.keys(S.pins).length){toast('No pins have been moved.');return}if(!confirm('Put every pin back to its built-in spot?'))return;S.pins={};save();refresh();toast('All pins reset.')});
-$('pastePins').addEventListener('click',()=>{const t=prompt('Paste pin fixes:');if(!t)return;try{const o=JSON.parse(t);let n=0;for(const k in o)if(boothById[k]&&Array.isArray(o[k])&&o[k].length===2){S.pins[k]=[+o[k][0],+o[k][1]];n++}save();refresh();toast(`Loaded ${n} pin fixes.`)}catch(e){toast('That text isn’t pin fixes.')}});
+$('resetPins').addEventListener('click',()=>{if(!Object.keys(S.pins).length){toast('No pins have been moved.');return}if(!confirm('Put every pin back to its built-in spot?'))return;Object.keys(S.pins).forEach(k=>change('pin',k,null));refresh();toast('All pins reset.')});
+$('pastePins').addEventListener('click',()=>{const t=prompt('Paste pin fixes:');if(!t)return;try{const o=JSON.parse(t);let n=0;for(const k in o)if(boothById[k]&&Array.isArray(o[k])&&o[k].length===2){change('pin',k,[+o[k][0],+o[k][1]]);n++}refresh();toast(`Loaded ${n} pin fixes.`)}catch(e){toast('That text isn’t pin fixes.')}});
 
 // ---------- view toggle: Me <-> All ----------
 const ICON_ME='<svg viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Me';
@@ -327,6 +388,10 @@ $('viewBtn').addEventListener('click',()=>{
 map.on('dragstart',()=>{if(follow)setFollow(false)});
 
 setFollow(false);drawPins();fitAll();renderBar();startGPS();
+$('syncBtn').addEventListener('click',()=>pushView({type:'sync'}));
+setStatus();(tok&&pending.length?push():pull());
+setInterval(()=>{if(document.visibilityState==='visible')(tok&&pending.length?push():pull())},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')(tok&&pending.length?push():pull())});
 }
 </script>
 </body>
