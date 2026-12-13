@@ -390,7 +390,7 @@ map.on('dragstart',()=>{if(follow)setFollow(false)});
 setFollow(false);drawPins();fitAll();renderBar();startGPS();
 $('syncBtn').addEventListener('click',()=>pushView({type:'sync'}));
 setStatus();(tok&&pending.length?push():pull());
-setInterval(()=>{if(document.visibilityState==='visible')(tok&&pending.length?push():pull())},60000);
+let tick=0;setInterval(()=>{tick++;if(document.visibilityState!=='visible')return;if(tok&&pending.length)push();else if(tok||tick%2===0)pull()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')(tok&&pending.length?push():pull())});
 }
 </script>
