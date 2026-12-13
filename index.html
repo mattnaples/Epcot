@@ -228,7 +228,7 @@ const markers={};
 const mattLeft=s=>s.rows.some(r=>r.who.includes(0)&&!S.got[gk(r.id,0)]);
 function icon(s){const nx=nextStop(),c=stopDone(s)?'done':(nx&&nx.id===s.id?'next':(mattLeft(s)?'matt':''));return L.divIcon({className:'',html:`<div class="pin ${c}${S.pins[s.id]?' moved':''}">${s.n}</div>`,iconSize:[32,32],iconAnchor:[16,16]})}
 function drawPins(){
-  route.setLatLngs(DATA.route&&!Object.keys(S.pins).length?DATA.route:STOPS.map(ll));
+  route.setLatLngs(DATA.route||STOPS.map(ll));
   for(const id in markers){if(!byId[id]){map.removeLayer(markers[id]);delete markers[id]}}
   for(const s of STOPS){
     let m=markers[s.id];const id=s.id;
