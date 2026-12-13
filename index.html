@@ -120,7 +120,7 @@ const STOPS=DATA.stops, byId=Object.fromEntries(STOPS.map(s=>[s.id,s]));
 const ll=s=>S.pins[s.id]||s.ll;
 const gk=(i,p)=>i+"|"+p;
 const itemDone=r=>r.who.every(p=>S.got[gk(r.id,p)]);
-const stopDone=s=>s.rows.every(itemDone);
+const stopDone=s=>s.rows.some(r=>r.who.some(p=>S.got[gk(r.id,p)]));
 const nextStop=()=>STOPS.find(s=>!stopDone(s));
 let me=null,meMk=null,meAcc=null,follow=false,watch=null,editing=false,view=null; // view: {type:'stop'|'list', id, from}
 
