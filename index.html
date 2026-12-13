@@ -82,6 +82,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .pin{width:32px;height:32px;border-radius:50%;background:var(--red);border:3px solid #fff;color:#fff;font:700 14px/26px Fredoka,sans-serif;text-align:center;box-shadow:0 2px 6px #0006}
 .pin.next{background:var(--gold);color:#4a1a1a}
 .pin.done{background:var(--green)}
+.pin.matt{background:#1f63b0}
 .pin.moved{border-color:#9ff0c4}
 .editing .pin{outline:3px dashed var(--blue);outline-offset:2px}
 .me{width:20px;height:20px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 2px 6px #0005}
@@ -130,7 +131,8 @@ const photo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Wo
 street.addTo(map);let isPhoto=false;
 const route=L.polyline([],{color:'#b5121b',weight:4,dashArray:'2 9',lineCap:'round',opacity:.9}).addTo(map);
 const markers={};
-function icon(s){const nx=nextStop(),c=stopDone(s)?'done':(nx&&nx.id===s.id?'next':'');return L.divIcon({className:'',html:`<div class="pin ${c}${S.pins[s.id]?' moved':''}">${s.n}</div>`,iconSize:[32,32],iconAnchor:[16,16]})}
+const mattLeft=s=>s.rows.some(r=>r.who.includes(0)&&!S.got[gk(r.id,0)]);
+function icon(s){const nx=nextStop(),c=stopDone(s)?'done':(nx&&nx.id===s.id?'next':(mattLeft(s)?'matt':''));return L.divIcon({className:'',html:`<div class="pin ${c}${S.pins[s.id]?' moved':''}">${s.n}</div>`,iconSize:[32,32],iconAnchor:[16,16]})}
 function drawPins(){
   route.setLatLngs(DATA.route&&!Object.keys(S.pins).length?DATA.route:STOPS.map(ll));
   for(const s of STOPS){
