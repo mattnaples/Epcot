@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#b5121b">
+<title>Holiday Kitchen Crawl</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--red:#b5121b;--gold:#f2b632;--green:#2e9e5e;--ink:#2a1215;--mute:#7d5a5d;--line:#f0d9d9;--blue:#1a73e8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font-family:Fredoka,system-ui,sans-serif;color:var(--ink);background:#dde5d3;overscroll-behavior:none}
+button{font-family:inherit;color:inherit;cursor:pointer}
+#map{position:fixed;inset:0}
+.top{position:fixed;left:0;right:0;top:0;z-index:1000;background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 8px #0003}
+.top h1{margin:0;font-size:19px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .gps{font:600 13px Inter,sans-serif;color:#ffd2d5;white-space:nowrap}
+.tools{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 60px);z-index:1000;display:flex;flex-direction:column;gap:10px}
+.fab{width:54px;height:54px;border-radius:16px;border:0;background:#fff;box-shadow:0 3px 10px #0004;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:600 10px Inter,sans-serif;color:var(--ink)}
+.fab svg{width:24px;height:24px}
+.fab.on{background:var(--blue);color:#fff}.fab.on svg{stroke:#fff}
+/* bottom bar */
+.bar{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:1000;display:flex;gap:8px}
+.nextbtn{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 12px;border:0;border-radius:18px;background:#fff;box-shadow:0 3px 12px #0004;text-align:left}
+.nextbtn .n{flex:none;width:40px;height:40px;border-radius:50%;background:var(--gold);color:#4a1a1a;display:grid;place-items:center;font-weight:700;font-size:18px}
+.nextbtn .t{flex:1;min-width:0}.nextbtn small{display:block;font:12px Inter,sans-serif;color:var(--mute)}
+.nextbtn b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nextbtn .d{text-align:right;font-weight:700;font-size:16px;white-space:nowrap}
+.listbtn{flex:none;width:72px;border:0;border-radius:18px;background:var(--ink);color:#fff;font-weight:700;font-size:15px;box-shadow:0 3px 12px #0004}
+/* full-screen panel */
+.dim{position:fixed;inset:0;z-index:1400;background:#0006;opacity:0;pointer-events:none;transition:opacity .2s}
+.dim.on{opacity:1;pointer-events:auto}
+.panel{position:fixed;left:0;right:0;bottom:0;height:86dvh;z-index:1500;background:#fff;border-radius:22px 22px 0 0;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -6px 24px #0004}
+.panel.open{transform:none}
+.ph{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--line)}
+.ph h2{margin:0;font-size:20px;flex:1;line-height:1.15;min-width:0}
+.ph h2 small{display:block;font:13px Inter,sans-serif;color:var(--mute);margin-top:2px}
+.close{flex:none;min-width:96px;height:48px;border-radius:14px;border:0;background:var(--ink);color:#fff;font-weight:700;font-size:17px}
+.back{flex:none;height:48px;padding:0 14px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font-weight:600;font-size:16px}
+.pb{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 16px}
+.pf{display:flex;gap:10px;padding:10px 14px calc(env(safe-area-inset-bottom) + 12px);border-top:1px solid var(--line);background:#fff}
+.pf .close{flex:1;height:58px;font-size:19px}.pf .back{height:58px;font-size:18px;padding:0 20px}
+.st{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);width:100%;border-left:0;border-right:0;border-top:0;background:none;text-align:left}
+.st .n{flex:none;width:38px;height:38px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px}
+.st.done .n{background:var(--green)}.st.done b{color:var(--mute);text-decoration:line-through}
+.st.nx .n{background:var(--gold);color:#4a1a1a}
+.st b{display:block;font-size:16px;line-height:1.15}.st small{display:block;font:12.5px Inter,sans-serif;color:var(--mute)}
+.st .d{margin-left:auto;text-align:right;font-weight:700;white-space:nowrap;font-size:15px}
+.chips{display:flex;gap:3px;margin-top:3px;flex-wrap:wrap}
+.mini{font:700 10.5px Fredoka,sans-serif;color:#fff;background:var(--pc);border-radius:99px;padding:1px 7px}
+.line{display:inline-block;background:var(--gold);color:#4a1a1a;font-weight:700;font-size:14px;padding:4px 10px;border-radius:8px;margin-bottom:10px}
+.here{background:var(--green);color:#fff;border-radius:12px;padding:8px 12px;font-weight:600;margin-bottom:10px}
+.item{padding:10px;border-radius:14px;border:1.5px solid var(--line);margin-bottom:10px}
+.item.sh{background:#fdf0cf;border-color:#f3d98d}
+.item.got{opacity:.55}
+.item .nm{font-weight:600;font-size:17px;line-height:1.2}
+.item .k{font-size:11px;font-weight:700;letter-spacing:1px;color:var(--red);text-transform:uppercase;margin-right:6px}
+.item .ds{font:13px/1.35 Inter,sans-serif;color:var(--mute);margin-top:2px}
+.who{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.pn{min-height:44px;padding:4px 16px;border-radius:99px;border:2px solid var(--pc);background:var(--pc);color:#fff;font-weight:700;font-size:16px}
+.pn.got{background:#fff;color:var(--pc);text-decoration:line-through}
+.share{font-weight:700;font-size:13px;color:#6b4a00}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.btn{min-height:46px;padding:6px 16px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font-weight:600;font-size:15px}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.note{font:13px/1.45 Inter,sans-serif;color:var(--mute);margin:10px 2px 0}
+/* edit banner */
+.edit{position:fixed;left:10px;right:76px;top:calc(env(safe-area-inset-top) + 60px);z-index:1100;background:var(--blue);color:#fff;border-radius:16px;padding:10px 12px;box-shadow:0 3px 12px #0004;display:none}
+.edit.on{display:block}
+.edit p{margin:0 0 8px;font:600 14px/1.35 Inter,sans-serif}
+.edit .row .btn{min-height:40px;font-size:14px;border:0}
+.edit .done{background:#fff;color:var(--blue)}
+.edit .ghost{background:#ffffff26;color:#fff}
+/* map pins */
+.leaflet-div-icon{background:none;border:0}
+.pin{width:32px;height:32px;border-radius:50%;background:var(--red);border:3px solid #fff;color:#fff;font:700 14px/26px Fredoka,sans-serif;text-align:center;box-shadow:0 2px 6px #0006}
+.pin.next{background:var(--gold);color:#4a1a1a}
+.pin.done{background:var(--green)}
+.pin.moved{border-color:#9ff0c4}
+.editing .pin{outline:3px dashed var(--blue);outline-offset:2px}
+.me{width:20px;height:20px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 2px 6px #0005}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);z-index:1600;background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font:600 14px/1.4 Inter,sans-serif;width:max-content;max-width:88vw;display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<header class="top"><h1>Holiday Kitchen Crawl</h1><span class="gps" id="gpsTxt">GPS off</span></header>
+<div class="tools">
+  <button class="fab" id="locate" aria-label="Show my location"><svg viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>GPS</button>
+  <button class="fab" id="fit" aria-label="Show all stops"><svg viewBox="0 0 24 24" fill="none" stroke="#b5121b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>All</button>
+  <button class="fab" id="layer" aria-label="Switch map and satellite"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1215" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span id="layerTxt">Photo</span></button>
+  <button class="fab" id="editBtn" aria-label="Edit pin positions"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1215" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>Pins</button>
+</div>
+<div class="edit" id="edit"><p>Drag any pin to where the booth really is. Zoom in and use Photo view to see the walkways.</p><div class="row"><button class="btn done" id="editDone">Done</button><button class="btn ghost" id="copyPins">Copy pin fixes</button><button class="btn ghost" id="pastePins">Paste fixes</button></div></div>
+<div class="bar"><button class="nextbtn" id="nextBtn"></button><button class="listbtn" id="listBtn">List</button></div>
+<div class="dim" id="dim"></div>
+<section class="panel" id="panel" role="dialog" aria-modal="true"><div class="ph" id="ph"></div><div class="pb" id="pb"></div><div class="pf" id="pf"></div></section>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const DATA={"people": ["Matt", "Caitlin", "Gianna"], "stops": [{"n": 1, "id": "lp", "name": "Las Posadas", "loc": "Mexico", "ll": [28.371407, -81.547889], "rows": [{"id": "lp-0", "t": "f", "nm": "Empanada de Carnitas", "ds": "Fried corn tortilla filled with pork carnitas and potatoes topped with salsa verde, crema Mexicana, queso fresco, and pickled onions", "who": [2]}, {"id": "lp-2", "t": "f", "nm": "Dulce de Leche-filled Churro", "ds": "sprinkled with cinnamon sugar", "who": [0]}, {"id": "lp-5", "t": "b", "nm": "Churro-Horchata Margarita", "ds": "Blanco tequila, cinnamon-infused Ilegal Mezcal, agua de horchata, and churro liqueur", "who": [0, 1]}]}, {"n": 2, "id": "sh", "name": "Shanghai", "loc": "China", "ll": [28.369928, -81.547054], "rows": [{"id": "sh-0", "t": "f", "nm": "BBQ Char Siu Pork Fried Rice", "ds": "with Chinese La Chang sausage, egg, yellow onion, green onion, and sesame", "who": [0]}, {"id": "sh-1", "t": "f", "nm": "Vegetable Spring Rolls", "ds": "with citrus sauce", "who": [1]}]}, {"n": 3, "id": "ro", "name": "Refreshment Outpost", "loc": "Outpost", "ll": [28.369208, -81.546481], "rows": [{"id": "ro-1", "t": "f", "nm": "DOLE Whip Raspberry", "ds": "in a waffle cone", "who": [1]}]}, {"n": 4, "id": "ba", "name": "Bavaria", "loc": "Germany", "ll": [28.368376, -81.547083], "rows": [{"id": "ba-1", "t": "f", "nm": "Cheese Fondue", "ds": "in a bread bowl with steamed baby vegetables and marble potatoes", "who": [0, 2]}, {"id": "ba-2", "t": "f", "nm": "Hazelnut Linzer Cookie", "ds": "with raspberry jam", "who": [1]}]}, {"n": 5, "id": "tu", "name": "Tuscany", "loc": "Italy", "ll": [28.368236, -81.548232], "rows": [{"id": "tu-0", "t": "f", "nm": "Carbonara", "ds": "Cheese tortellini, carbonara sauce, pecorino romano, and crispy pancetta", "who": [0, 2]}, {"id": "tu-2", "t": "f", "nm": "Croquette di Patate", "ds": "Potato and cheese croquette with pomodoro sauce", "who": [1]}]}, {"n": 6, "id": "ah", "name": "American Holiday Table", "loc": "American Adventure", "ll": [28.367933, -81.54954], "rows": [{"id": "ah-1", "t": "f", "nm": "Chocolate Cookie", "ds": "featuring SNICKERS bar pieces and salted caramel", "who": [0, 1, 2]}, {"id": "ah-2", "t": "f", "nm": "Slow-roasted Turkey", "ds": "with stuffing, mashed potatoes, green beans, and cranberry sauce", "who": [2]}, {"id": "ah-3", "t": "b", "nm": "3 Daughters Brewing Eggnog White Porter", "ds": "", "who": [1]}, {"id": "ah-4", "t": "b", "nm": "Beer Flight", "ds": "", "who": [1]}, {"id": "ah-5", "t": "b", "nm": "Crooked Can Brewing Company Snowball Protocol Stout", "ds": "", "who": [1]}, {"id": "ah-6", "t": "b", "nm": "Country Boy Brewing Mocha Latte Porter", "ds": "", "who": [1]}]}, {"n": 7, "id": "sw", "name": "Shi Wasu", "loc": "Japan", "ll": [28.368064, -81.550419], "rows": [{"id": "sw-5", "t": "b", "nm": "Spicy Plum Sake", "ds": "", "who": [1]}]}, {"n": 8, "id": "tc", "name": "Tangierine Café", "loc": "Morocco", "ll": [28.368197, -81.55138], "rows": [{"id": "tc-3", "t": "f", "nm": "Spiced Flank Steak Hummus Bowl", "ds": "with harissa yogurt and roasted peppers", "who": [0]}]}, {"n": 9, "id": "lc", "name": "L’Chaim!", "loc": "Between Morocco & France", "ll": [28.368542, -81.551924], "rows": [{"id": "lc-1", "t": "f", "nm": "Potato Latkes", "ds": "", "who": [0, 1]}, {"id": "lc-5", "t": "b", "nm": "Brooklyn Brewery Black Chocolate Stout", "ds": "", "who": [1]}]}, {"n": 10, "id": "mn", "name": "Le Marché de Noël", "loc": "France", "ll": [28.369082, -81.552391], "rows": [{"id": "mn-1", "t": "f", "nm": "Macaron de Noël aux Épices", "ds": "Large gingerbread macaron with spiced filling", "who": [1, 2]}, {"id": "mn-4", "t": "b", "nm": "Frozen Hot Chocolate Martini", "ds": "Vodka, cocoa, and whipped cream", "who": [1]}, {"id": "mn-5", "t": "b", "nm": "Vin Chaud", "ds": "French mulled wine flavored with orange and cinnamon spices, served warm", "who": [1]}]}, {"n": 11, "id": "yu", "name": "Yukon", "loc": "Canada", "ll": [28.371283, -81.551217], "rows": [{"id": "yu-1", "t": "f", "nm": "Maple Leaf Shortbread Cookie", "ds": "with maple buttercream", "who": [1]}, {"id": "yu-2", "t": "f", "nm": "Beef Bourguignon", "ds": "with bacon and crushed potatoes", "who": [0]}, {"id": "yu-4", "t": "b", "nm": "Playalinda Brewing Co. Maple Cookie Blonde Ale", "ds": "", "who": [1]}, {"id": "yu-5", "t": "b", "nm": "Collective Arts Brewing Stranger Than Chocolate & Orange Stout", "ds": "", "who": [1]}, {"id": "yu-7", "t": "b", "nm": "Beer Flight", "ds": "", "who": [1]}]}, {"n": 12, "id": "pt", "name": "La Poutinerie", "loc": "Canada", "ll": [28.371599, -81.550738], "rows": [{"id": "pt-2", "t": "b", "nm": "Northern Crimson Mule", "ds": "Frozen ginger beer blended with lively lime and tart cranberry with vodka", "who": [1]}]}, {"n": 13, "id": "ss", "name": "Swirled Showcase", "loc": "Showcase Plaza", "ll": [28.371665, -81.549916], "rows": [{"id": "ss-0", "t": "f", "nm": "Liquid Nitrogen Eggnog Cheesecake Mousse", "ds": "featuring PHILADELPHIA Cream Cheese with cranberry-cherry compote and Speculoos cookie pieces", "who": [0]}, {"id": "ss-1", "t": "f", "nm": "Soft-serve in a waffle cone", "ds": "Vanilla, Apple-cinnamon, Dark chocolate, or Pistachio", "who": [1]}]}, {"n": 14, "id": "st", "name": "Holiday Sweets & Treats", "loc": "Showcase Plaza, near Port of Entry", "ll": [28.371671, -81.549542], "rows": [{"id": "st-0", "t": "f", "nm": "Chocolate-Peppermint Soft-serve", "ds": "in a waffle cone bowl", "who": [1]}, {"id": "st-6", "t": "b", "nm": "Playalinda Brewing Co. Eggnog Cheesecake White Stout", "ds": "", "who": [1]}]}, {"n": 15, "id": "mk", "name": "Mele Kalikimaka", "loc": "Showcase Plaza", "ll": [28.371911, -81.54947], "rows": [{"id": "mk-2", "t": "f", "nm": "Coffee-Mocha Cookie", "ds": "topped with coffee-infused buttercream and cacao nibs", "who": [1]}, {"id": "mk-3", "t": "b", "nm": "Florida Orange Groves Winery POG Sparkling Wine", "ds": "", "who": [1]}]}, {"n": 16, "id": "nc", "name": "Nochebuena Cocina", "loc": "Showcase Plaza", "ll": [28.372199, -81.549462], "rows": [{"id": "nc-0", "t": "f", "nm": "Rotisserie Lechón", "ds": "Pork with arroz mamposteao, pickled red onions, maduros, and salsa verde", "who": [0]}]}, {"n": 17, "id": "cg", "name": "Chestnuts & Good Cheer", "loc": "Showcase Plaza, near Disney Traders", "ll": [28.371652, -81.549074], "rows": [{"id": "cg-4", "t": "b", "nm": "Eggnog", "ds": "", "who": [0]}, {"id": "cg-5", "t": "b", "nm": "Eggnog", "ds": "with choice of liqueur (Fireball Cinnamon Whisky or Skrewball Peanut Butter Whiskey)", "who": [1]}]}, {"n": 18, "id": "dw", "name": "Diwali Holiday Kitchen", "loc": "Showcase Plaza", "ll": [28.372612, -81.549413], "rows": [{"id": "dw-0", "t": "f", "nm": "Pani Puri", "ds": "filled with curry-spiced potatoes and chickpeas served with tamarind water", "who": [1]}, {"id": "dw-1", "t": "f", "nm": "Chicken Biryani", "ds": "Spicy chicken and long-grain basmati rice topped with yogurt sauce, pomegranate seeds, and bird’s eye chilis", "who": [0]}]}, {"n": 19, "id": "sn", "name": "Sunshine Seasons", "loc": "The Land", "ll": [28.373958, -81.551725], "rows": [{"id": "sn-0", "t": "f", "nm": "Mickey-shaped Caramel-Gingerbread Macaron", "ds": "", "who": [1]}, {"id": "sn-1", "t": "b", "nm": "Snickerdoodle Milkshake", "ds": "topped with a spiced cookie and snickerdoodle Bundt cake", "who": [0]}]}, {"n": 20, "id": "ct", "name": "Experimental Prototype Cookies of Tomorrow", "loc": "CommuniCore Hall", "ll": [28.373303, -81.549792], "rows": [{"id": "ct-1", "t": "f", "nm": "Salted Caramel Spaceship Earth Cookie", "ds": "", "who": [0, 1]}, {"id": "ct-2", "t": "f", "nm": "Ginger-Molasses Cookie", "ds": "with cream cheese icing", "who": [0, 1]}, {"id": "ct-5", "t": "b", "nm": "Keel Farms Gingerbread Hard Cider", "ds": "", "who": [1]}]}, {"n": 21, "id": "cn", "name": "Connections Café & Eatery", "loc": "World Celebration", "ll": [28.374319, -81.54865], "rows": [{"id": "cn-3", "t": "b", "nm": "Mistletoe Margarita", "ds": "Teremana Blanco Tequila, lime juice, agave, and Grand Marnier liqueur with coconut milk, garnished with cranberries and rosemary (Connections Eatery)", "who": [1]}]}, {"n": 22, "id": "hh", "name": "Holiday Hearth Desserts", "loc": "The Odyssey", "ll": [28.372141, -81.54795], "rows": [{"id": "hh-0", "t": "f", "nm": "Milk Chocolate Minnie Bows and Mickey-shaped Nonpareils", "ds": "", "who": [1]}, {"id": "hh-1", "t": "f", "nm": "Peppermint Bark", "ds": "", "who": [1]}, {"id": "hh-3", "t": "f", "nm": "Hot Chocolate Mousse Cup", "ds": "", "who": [0, 1]}, {"id": "hh-4", "t": "f", "nm": "Christmas Sugar Cookie", "ds": "featuring M&M’S Milk Chocolate Candies Holiday Blend", "who": [0, 1]}, {"id": "hh-10", "t": "b", "nm": "Central 28 Beer Company No Snowsuit Required S’mores Inspired Brown Ale", "ds": "", "who": [1]}]}], "via": {"mn": [[28.369592, -81.55228], [28.36988, -81.552096], [28.37024, -81.55183], [28.370599, -81.551626], [28.370923, -81.55145], [28.371157, -81.551319]]}};
+const COLORS=["#1f63b0","#c2185b","#2b8a3e"];
+const KEY="crawl-gps-v1";
+let S={got:{},pins:{}};
+try{const v=JSON.parse(localStorage.getItem(KEY)||"null");if(v)S={got:v.got||{},pins:v.pins||{}}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const STOPS=DATA.stops, byId=Object.fromEntries(STOPS.map(s=>[s.id,s]));
+const ll=s=>S.pins[s.id]||s.ll;
+const gk=(i,p)=>i+"|"+p;
+const itemDone=r=>r.who.every(p=>S.got[gk(r.id,p)]);
+const stopDone=s=>s.rows.every(itemDone);
+const nextStop=()=>STOPS.find(s=>!stopDone(s));
+let me=null,meMk=null,meAcc=null,follow=false,watch=null,editing=false,view=null; // view: {type:'stop'|'list', id, from}
+
+// ---------- map ----------
+const map=L.map('map',{zoomControl:false}).setView([28.3705,-81.5493],17);
+const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap contributors'});
+const photo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery © Esri'});
+street.addTo(map);let isPhoto=false;
+const route=L.polyline([],{color:'#b5121b',weight:4,dashArray:'2 9',lineCap:'round',opacity:.9}).addTo(map);
+const markers={};
+function icon(s){const nx=nextStop(),c=stopDone(s)?'done':(nx&&nx.id===s.id?'next':'');return L.divIcon({className:'',html:`<div class="pin ${c}${S.pins[s.id]?' moved':''}">${s.n}</div>`,iconSize:[32,32],iconAnchor:[16,16]})}
+function drawPins(){
+  route.setLatLngs(STOPS.flatMap(s=>[ll(s),...((DATA.via||{})[s.id]||[])]));
+  for(const s of STOPS){
+    let m=markers[s.id];
+    if(!m){m=markers[s.id]=L.marker(ll(s),{icon:icon(s),draggable:true,autoPan:true,zIndexOffset:s.n}).addTo(map);
+      m.dragging.disable();
+      m.on('click',()=>{if(!editing)openStop(s.id,'map')});
+      m.on('dragend',()=>{const p=m.getLatLng();S.pins[s.id]=[+p.lat.toFixed(6),+p.lng.toFixed(6)];save();refresh();toast(`Pin ${s.n} moved: ${s.name}`)});
+    }else{m.setLatLng(ll(s));m.setIcon(icon(s))}
+  }
+}
+function fitAll(){map.fitBounds(L.latLngBounds(STOPS.map(ll)),{paddingTopLeft:[20,70],paddingBottomRight:[80,100]})}
+
+// ---------- distance ----------
+function dist(a,b){const R=6371000,t=Math.PI/180,x=Math.sin((b[0]-a[0])*t/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin((b[1]-a[1])*t/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function bearing(a,b){const t=Math.PI/180,y=Math.sin((b[1]-a[1])*t)*Math.cos(b[0]*t),x=Math.cos(a[0]*t)*Math.sin(b[0]*t)-Math.sin(a[0]*t)*Math.cos(b[0]*t)*Math.cos((b[1]-a[1])*t);return(Math.atan2(y,x)/t+360)%360}
+const DIRS=["N","NE","E","SE","S","SW","W","NW"];
+function away(s){if(!me)return null;const m=dist(me,ll(s)),ft=Math.round(m*3.281/10)*10;return ft<60?{a:"Here",b:""}:{a:`${ft.toLocaleString()} ft`,b:`${Math.max(1,Math.round(m/75))} min ${DIRS[Math.round(bearing(me,ll(s))/45)%8]}`}}
+const ppl=s=>[...new Set(s.rows.flatMap(r=>r.who.filter(p=>!S.got[gk(r.id,p)])))].sort();
+const chips=w=>`<span class="chips">${w.map(p=>`<span class="mini" style="--pc:${COLORS[p]}">${esc(DATA.people[p])}</span>`).join('')}</span>`;
+
+// ---------- bottom bar ----------
+function renderBar(){
+  const nx=nextStop();
+  if(!nx){$('nextBtn').innerHTML=`<span class="n">✓</span><span class="t"><b>All stops done!</b><small>Merry eating</small></span>`;return}
+  const a=away(nx);
+  $('nextBtn').innerHTML=`<span class="n">${nx.n}</span><span class="t"><small>Next stop · tap for items</small><b>${esc(nx.name)}</b></span><span class="d">${a?esc(a.a):''}${a&&a.b?`<small>${esc(a.b)}</small>`:''}</span>`;
+}
+
+// ---------- panel ----------
+function openPanel(){ $('panel').classList.add('open');$('dim').classList.add('on'); }
+function closePanel(fromPop){
+  if(!view)return;view=null;$('panel').classList.remove('open');$('dim').classList.remove('on');
+  if(!fromPop&&history.state&&history.state.crawl)history.back();
+}
+function pushView(v){const had=!!view;view=v;if(!had)history.pushState({crawl:1},'');renderPanel();openPanel()}
+window.addEventListener('popstate',()=>{if(view)closePanel(true)});
+function renderPanel(){
+  if(!view)return;
+  if(view.type==='list'){
+    $('ph').innerHTML=`<h2>All stops<small>In walking order from Mexico</small></h2><button class="close" data-close>✕ Close</button>`;
+    $('pf').innerHTML=`<button class="close" data-close>✕ Close</button>`;
+    const nx=nextStop();
+    $('pb').innerHTML=STOPS.map(s=>{const a=away(s),w=ppl(s);return `<button class="st${stopDone(s)?' done':''}${nx&&nx.id===s.id?' nx':''}" data-open="${s.id}"><span class="n">${s.n}</span><span style="flex:1;min-width:0"><b>${esc(s.name)}</b><small>${esc(s.loc)}</small>${w.length?chips(w):''}</span><span class="d">${a?esc(a.a):''}${a&&a.b?`<small>${esc(a.b)}</small>`:''}</span></button>`}).join('')
+      +`<p class="note">Pins are approximate. Tap <b>Pins</b> on the map to drag any pin to the right spot.</p>`;
+  }else{
+    const s=byId[view.id],w=ppl(s),a=away(s);
+    $('ph').innerHTML=`${view.from==='list'?'<button class="back" data-list>‹ List</button>':''}<h2>${s.n}. ${esc(s.name)}<small>${esc(s.loc)}${a?` · ${esc(a.a)}${a.b?' '+esc(a.b):''}`:''}</small></h2><button class="close" data-close>✕ Close</button>`;
+    $('pf').innerHTML=`${view.from==='list'?'<button class="back" data-list>‹ List</button>':''}<button class="close" data-close>✕ Close</button>`;
+    let h=w.length>1?`<div class="line">One line for ${w.length}: ${w.map(p=>esc(DATA.people[p])).join(', ')}</div>`:'';
+    for(const r of s.rows){const sh=r.who.length>1;
+      h+=`<div class="item${sh?' sh':''}${itemDone(r)?' got':''}"><div class="nm"><span class="k">${r.t==='f'?'Food':'Drink'}</span>${esc(r.nm)}</div>${r.ds?`<div class="ds">${esc(r.ds)}</div>`:''}<div class="who">${r.who.map(p=>{const g=S.got[gk(r.id,p)];return `<button class="pn${g?' got':''}" style="--pc:${COLORS[p]}" data-got="${r.id}|${p}">${g?'✓ ':''}${esc(DATA.people[p])}</button>`}).join('')}${sh?'<span class="share">share one</span>':''}</div></div>`}
+    h+=`<p class="note">Tap a name once that person has it.</p><div class="row"><button class="btn" data-zoom="${s.id}">Show on map</button><button class="btn" data-here="${s.id}">Pin is wrong: put it where I'm standing</button>${S.pins[s.id]?`<button class="btn" data-reset="${s.id}">Reset pin</button>`:''}</div>`;
+    $('pb').innerHTML=h;
+  }
+}
+function openStop(id,from){pushView({type:'stop',id,from});$('pb').scrollTop=0}
+function refresh(){drawPins();renderBar();renderPanel()}
+function toast(t,ms){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',ms||3000)}
+
+$('panel').addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.hasAttribute('data-close')){closePanel();return}
+  if(t.hasAttribute('data-list')){view={type:'list'};renderPanel();$('pb').scrollTop=0;return}
+  if(t.dataset.open){view={type:'stop',id:t.dataset.open,from:'list'};renderPanel();$('pb').scrollTop=0;return}
+  if(t.dataset.got){const[i,p]=t.dataset.got.split('|'),k=gk(i,+p);if(S.got[k])delete S.got[k];else S.got[k]=1;save();refresh();return}
+  if(t.dataset.zoom){const s=byId[t.dataset.zoom];closePanel();follow=false;$('locate').classList.remove('on');map.setView(ll(s),19);return}
+  if(t.dataset.here){if(!me){toast('Tap GPS first, then try again.');return}S.pins[t.dataset.here]=[me[0],me[1]];save();refresh();toast('Pin moved to where you are.');return}
+  if(t.dataset.reset){delete S.pins[t.dataset.reset];save();refresh();return}
+});
+$('dim').addEventListener('click',()=>closePanel());
+$('nextBtn').addEventListener('click',()=>{const nx=nextStop();if(nx)openStop(nx.id,'bar')});
+$('listBtn').addEventListener('click',()=>pushView({type:'list'}));
+$('fit').addEventListener('click',()=>{follow=false;$('locate').classList.remove('on');fitAll()});
+$('layer').addEventListener('click',()=>{isPhoto=!isPhoto;if(isPhoto){map.removeLayer(street);photo.addTo(map)}else{map.removeLayer(photo);street.addTo(map)}$('layerTxt').textContent=isPhoto?'Map':'Photo'});
+
+// ---------- edit pins ----------
+function setEdit(on){editing=on;$('edit').classList.toggle('on',on);$('editBtn').classList.toggle('on',on);document.body.classList.toggle('editing',on);
+  for(const id in markers){on?markers[id].dragging.enable():markers[id].dragging.disable()}
+  if(on){closePanel();if(map.getZoom()<18)map.setZoom(18)}}
+$('editBtn').addEventListener('click',()=>setEdit(!editing));
+$('editDone').addEventListener('click',()=>setEdit(false));
+$('copyPins').addEventListener('click',async()=>{const t=JSON.stringify(S.pins);try{await navigator.clipboard.writeText(t);toast(`Copied ${Object.keys(S.pins).length} pin fixes. Paste them on another phone, or send them to Claude to build in.`,4500)}catch(e){toast('Copy failed. Long-press to copy: '+t,8000)}});
+$('pastePins').addEventListener('click',()=>{const t=prompt('Paste pin fixes:');if(!t)return;try{const o=JSON.parse(t);let n=0;for(const k in o)if(byId[k]&&Array.isArray(o[k])&&o[k].length===2){S.pins[k]=[+o[k][0],+o[k][1]];n++}save();refresh();toast(`Loaded ${n} pin fixes.`)}catch(e){toast('That text isn’t pin fixes.')}});
+
+// ---------- GPS ----------
+function onPos(p){
+  me=[p.coords.latitude,p.coords.longitude];const acc=Math.round(p.coords.accuracy);
+  if(!meMk){meMk=L.marker(me,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[20,20],iconAnchor:[10,10]}),zIndexOffset:1000,interactive:false}).addTo(map);meAcc=L.circle(me,{radius:acc,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}).addTo(map)}
+  else{meMk.setLatLng(me);meAcc.setLatLng(me).setRadius(acc)}
+  $('gpsTxt').textContent=`GPS ±${Math.round(acc*3.281)} ft`;
+  if(follow)map.setView(me,Math.max(map.getZoom(),18));
+  renderBar();if(view)renderPanel();
+}
+function onErr(e){$('gpsTxt').textContent='GPS off';
+  toast(e.code===1?'Location is blocked. iPhone: Settings › Privacy & Security › Location Services › Safari Websites › While Using. Android: tap the icon left of the address › Permissions › Location.':'No GPS fix yet. Step into the open and try again.',7000)}
+$('locate').addEventListener('click',()=>{
+  if(!('geolocation' in navigator)){toast('This browser has no GPS access.');return}
+  if(!watch){watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:20000});$('gpsTxt').textContent='Finding you…'}
+  follow=true;$('locate').classList.add('on');if(me)map.setView(me,18);
+});
+map.on('dragstart',()=>{if(follow){follow=false;$('locate').classList.remove('on')}});
+
+drawPins();fitAll();renderBar();
+}
+</script>
+</body>
+</html>
